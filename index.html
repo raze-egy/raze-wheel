@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RAZE Spin Wheel</title>
+<style>
+/* --- 1. التنسيقات العامة --- */
+body {
+    background: #121212;
+    font-family: "Cairo", sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    margin: 0;
+    color: white;
+    overflow-x: hidden;
+}
+
+.container {
+    display: flex;
+    gap: 50px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+    position: relative;
+    z-index: 1;
+}
+
+/* صندوق القوانين */
+.rules-box {
+    background: linear-gradient(145deg, #1e1e1e, #252525);
+    padding: 25px;
+    border-radius: 20px;
+    width: 260px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    border: 1px solid #333;
+    text-align: right;
+}
+
+.rules-title {
+    font-size: 22px;
+    font-weight: 800;
+    margin-bottom: 20px;
+    color: #FFD700;
+    text-align: center;
+}
+
+.rules-box li {
+    list-style: none;
+    margin-bottom: 12px;
+    font-size: 15px;
+    color: #ddd;
+    border-bottom: 1px solid #333;
+    padding-bottom: 8px;
+}
+
+/* حاوية العجلة */
+.wheel-wrapper {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+#wheelCanvas {
+    width: 380px;
+    height: 380px;
+    filter: drop-shadow(0 0 15px rgba(0,0,0,0.5));
+    transition: transform 0.1s;
+}
+
+/* السهم */
+.pointer {
+    width: 0; 
+    height: 0; 
+    border-left: 20px solid transparent;
+    border-right: 20px solid transparent;
+    border-top: 40px solid #ff0055;
+    position: absolute;
+    top: -15px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
+}
+
+/* زر التدوير */
+.spin-btn {
+    background: linear-gradient(45deg, #FFD700, #FFA500);
+    color: #000;
+    padding: 15px 60px;
+    font-size: 24px;
+    font-weight: 900;
+    border-radius: 50px;
+    border: none;
+    cursor: pointer;
+    margin-top: 30px;
+    box-shadow: 0 5px 15px rgba(255, 215, 0, 0.4);
+    transition: all 0.3s;
+}
+
+.spin-btn:hover { transform: scale(1.05); }
+.spin-btn:disabled {
+    background: #333;
+    color: #777;
+    cursor: not-allowed;
+    box-shadow: none;
+    transform: none;
+}
+
+/* --- 2. النافذة المنبثقة (Popup) --- */
+.modal-overlay {
+    display: none;
+    position: fixed;
+    top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0, 0, 0, 0.9);
+    z-index: 9999;
+    justify-content: center;
+    align-items: center;
+    backdrop-filter: blur(5px);
+}
+
+.modal-box {
+    background: #1e1e1e;
+    padding: 30px;
+    border-radius: 15px;
+    text-align: center;
+    width: 85%;
+    max-width: 380px;
+    border: 3px solid #333;
+    transform: scale(0.5);
+    transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    box-shadow: 0 0 50px rgba(0,0,0,1);
+}
+
+.modal-box.show { transform: scale(1); }
+
+.modal-icon { font-size: 50px; margin-bottom: 10px; display: block; }
+.modal-title { font-size: 24px; font-weight: bold; margin-bottom: 5px; color: white; }
+.modal-msg { font-size: 16px; color: #ccc; margin-bottom: 20px; line-height: 1.5; }
+
+/* تصميم الكود */
+.coupon-container {
+    background: #000;
+    border: 2px dashed #FFD700;
+    padding: 15px;
+    margin-bottom: 20px;
+    border-radius: 10px;
+    position: relative;
+    cursor: pointer;
+}
+
+.coupon-container:active { background: #111; }
+
+.coupon-code {
+    font-size: 24px;
+    font-weight: 900;
+    color: #FFD700;
+    letter-spacing: 2px;
+    display: block;
+    margin-bottom: 5px;
+}
+
+.coupon-label { font-size: 12px; color: #777; }
+
+.close-btn {
+    background: #444; color: white; border: none;
+    padding: 12px 30px; border-radius: 8px;
+    cursor: pointer; font-size: 16px; font-weight: bold;
+    width: 100%;
+}
+.close-btn:hover { background: #555; }
+
+/* ألوان خاصة للفوز والخسارة */
+.modal-box.win { border-color: #FFD700; }
+.modal-box.win .modal-title { color: #FFD700; }
+.modal-box.win .close-btn { background: #FFD700; color: black; font-weight: 900; }
+
+.modal-box.lose { border-color: #ff0055; }
+.modal-box.lose .modal-title { color: #ff0055; }
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+    <div class="rules-box">
+        <div class="rules-title">RAZE RULES</div>
+        <ul>
+            <li>✨ لفة واحدة كل 48 ساعة</li>
+            <li>🎫 الكوبون صالح لمدة 7 أيام</li>
+            <li>🔄 لو جالك "إعادة" جرب تاني</li>
+        </ul>
+    </div>
+
+    <div class="wheel-wrapper">
+        <div class="pointer"></div>
+        <canvas id="wheelCanvas" width="380" height="380"></canvas>
+        <button class="spin-btn" id="spin">SPIN</button>
+    </div>
+</div>
+
+<div class="modal-overlay" id="resultModal">
+    <div class="modal-box" id="modalContent">
+        <span class="modal-icon" id="modalIcon"></span>
+        <div class="modal-title" id="modalTitle"></div>
+        <div class="modal-msg" id="modalMsg"></div>
+        
+        <div id="couponArea" style="display:none;" onclick="copyCode()">
+            <div class="coupon-container">
+                <span class="coupon-code" id="finalCode">CODE</span>
+                <span class="coupon-label">اضغط لنسخ الكود</span>
+            </div>
+        </div>
+
+        <button class="close-btn" onclick="closeModal()">إغلاق</button>
+    </div>
+</div>
+
+<script>
+// --- 1. قاعدة بيانات الأكواد (يمكنك زيادة الأكواد هنا) ---
+const discountCodes = [
+  // 5% codes
+  { code: "RAZE5A", discount: "5%" }, { code: "RAZE5B", discount: "5%" },
+  { code: "RAZE5C", discount: "5%" }, { code: "RAZE5D", discount: "5%" },
+  { code: "RAZE5E", discount: "5%" }, { code: "RAZE5F", discount: "5%" },
+  { code: "RAZE5G", discount: "5%" }, { code: "RAZE5H", discount: "5%" },
+  { code: "RAZE5J", discount: "5%" }, { code: "RAZE5K", discount: "5%" },
+  
+  // 10% codes
+  { code: "RAZE10A", discount: "10%" }, { code: "RAZE10B", discount: "10%" },
+  { code: "RAZE10C", discount: "10%" }, { code: "RAZE10D", discount: "10%" },
+  { code: "RAZE10E", discount: "10%" }, { code: "RAZE10F", discount: "10%" },
+  { code: "RAZE10G", discount: "10%" }, { code: "RAZE10H", discount: "10%" },
+  
+  // 15% codes
+  { code: "RAZE15A", discount: "15%" }, { code: "RAZE15B", discount: "15%" },
+  { code: "RAZE15C", discount: "15%" }, { code: "RAZE15D", discount: "15%" },
+  
+  // 20% codes
+  { code: "RAZE20A", discount: "20%" }, { code: "RAZE20B", discount: "20%" },
+  { code: "RAZE20C", discount: "20%" },
+  
+  // 30% codes
+  { code: "RAZE30A", discount: "30%" }, { code: "RAZE30B", discount: "30%" },
+  { code: "RAZE30C", discount: "30%" }, { code: "RAZE30D", discount: "30%" }
+];
+
+// --- 2. الإعدادات والمتغيرات ---
+const STORAGE_KEY_TIME = 'raze_spin_timer_v3'; 
+const STORAGE_KEY_CODES = 'raze_used_codes'; // لحفظ الأكواد المستخدمة للشخص
+const COOLDOWN_HOURS = 48;
+
+const wheelCanvas = document.getElementById("wheelCanvas");
+const ctx = wheelCanvas.getContext("2d");
+const spinBtn = document.getElementById("spin");
+const modalOverlay = document.getElementById("resultModal");
+const modalContent = document.getElementById("modalContent");
+const modalTitle = document.getElementById("modalTitle");
+const modalMsg = document.getElementById("modalMsg");
+const modalIcon = document.getElementById("modalIcon");
+const couponArea = document.getElementById("couponArea");
+const finalCodeDisplay = document.getElementById("finalCode");
+
+let options = [
+    { text: "30% OFF", chance: 5, type: 'win' },
+    { text: "10% OFF", chance: 20, type: 'win' },
+    { text: "NO LUCK", chance: 15, type: 'lose' },
+    { text: "5% OFF", chance: 20, type: 'win' },
+    { text: "FREE SHIP", chance: 10, type: 'win' },
+    { text: "GIFT", chance: 5, type: 'win' },
+    { text: "SPIN AGAIN", chance: 10, type: 'retry' }, // خيار إعادة
+    { text: "15% OFF", chance: 15, type: 'win' }
+];
+
+let colors = ["#FF5733", "#FFC300", "#333", "#33FF57", "#33FFF5", "#A833FF", "#666", "#FF8C33"];
+let startAngle = 0;
+let arc = Math.PI * 2 / options.length;
+let spinTime = 0;
+let spinTimeTotal = 0;
+let spinAngleStart = 0;
+let animationFrameId = null;
+
+// --- 3. فحص الوقت والقفل ---
+function checkAndLock() {
+    const lastSpinTime = localStorage.getItem(STORAGE_KEY_TIME);
+    if (lastSpinTime) {
+        const diff = new Date().getTime() - parseInt(lastSpinTime);
+        const hours = diff / (1000 * 60 * 60);
+        if (hours < COOLDOWN_HOURS) {
+            lockButton();
+        } else {
+            localStorage.removeItem(STORAGE_KEY_TIME);
+            unlockButton();
+        }
+    }
+}
+
+function lockButton() {
+    spinBtn.disabled = true;
+    spinBtn.innerText = "تعال بعد 48 ساعة";
+    spinBtn.style.background = "#333";
+    spinBtn.style.cursor = "not-allowed";
+}
+
+function unlockButton() {
+    spinBtn.disabled = false;
+    spinBtn.innerText = "SPIN";
+    spinBtn.style.background = "linear-gradient(45deg, #FFD700, #FFA500)";
+    spinBtn.style.cursor = "pointer";
+}
+
+// --- 4. الرسم ---
+function drawWheel() {
+    ctx.clearRect(0, 0, 380, 380);
+    ctx.beginPath();
+    ctx.arc(190, 190, 185, 0, 2 * Math.PI);
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = "#fff";
+    ctx.stroke();
+
+    for (let i = 0; i < options.length; i++) {
+        let angle = startAngle + i * arc;
+        ctx.beginPath();
+        ctx.fillStyle = colors[i];
+        ctx.moveTo(190, 190);
+        ctx.arc(190, 190, 180, angle, angle + arc);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(190, 190);
+        ctx.rotate(angle + arc / 2);
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 16px Cairo";
+        ctx.fillText(options[i].text, 160, 5);
+        ctx.restore();
+    }
+}
+
+// --- 5. الحركة ---
+function easeOut(t, b, c, d) { t /= d; t--; return c * (t*t*t + 1) + b; }
+
+function rotateWheel() {
+    spinTime += 30;
+    if(spinTime >= spinTimeTotal) {
+        stopRotateWheel();
+        return;
+    }
+    let spinAngle = spinAngleStart - easeOut(spinTime, 0, spinAngleStart, spinTimeTotal);
+    startAngle += (spinAngle * Math.PI / 180);
+    drawWheel();
+    animationFrameId = requestAnimationFrame(rotateWheel);
+}
+
+function stopRotateWheel() {
+    cancelAnimationFrame(animationFrameId);
+    let degrees = startAngle * 180 / Math.PI + 90;
+    let index = Math.floor((360 - degrees % 360) % 360 / (arc * 180 / Math.PI));
+    let prize = options[index];
+
+    // لو كانت النتيجة إعادة، لا نسجل الوقت ونسمح باللف تاني
+    if (prize.type === 'retry') {
+        localStorage.removeItem(STORAGE_KEY_TIME); // إزالة الحظر
+        unlockButton();
+        showPopup(prize);
+    } else {
+        // تسجيل الوقت (حظر 48 ساعة)
+        localStorage.setItem(STORAGE_KEY_TIME, new Date().getTime().toString());
+        lockButton();
+        showPopup(prize);
+    }
+}
+
+// --- 6. التشغيل ---
+spinBtn.onclick = function() {
+    // قفل الزر مبدئياً للحماية
+    localStorage.setItem(STORAGE_KEY_TIME, new Date().getTime().toString());
+    lockButton();
+
+    spinTime = 0;
+    spinTimeTotal = 6000;
+    
+    // Weighted Random
+    let totalChance = options.reduce((a, b) => a + b.chance, 0);
+    let random = Math.random() * totalChance;
+    let winningIndex = 0;
+    for (let i = 0; i < options.length; i++) {
+        if (random < options[i].chance) { winningIndex = i; break; }
+        random -= options[i].chance;
+    }
+
+    // حساب الزاوية
+    let sliceAngle = 360 / options.length;
+    let currentDegree = (startAngle * 180 / Math.PI) % 360;
+    let targetDegree = (360 - (winningIndex * sliceAngle)) - (sliceAngle/2) - 90;
+    let distance = targetDegree - currentDegree;
+    while(distance < 360 * 8) distance += 360;
+
+    let startVal = startAngle;
+    let endVal = startAngle + (distance * Math.PI / 180);
+    
+    function animate(time) {
+        if (!spinTime) spinTime = time;
+        let progress = time - spinTime;
+        if (progress < spinTimeTotal) {
+            startAngle = easeOut(progress, startVal, endVal - startVal, spinTimeTotal);
+            drawWheel();
+            requestAnimationFrame(animate);
+        } else {
+            startAngle = endVal;
+            drawWheel();
+            stopRotateWheel();
+        }
+    }
+    requestAnimationFrame(animate);
+};
+
+// --- 7. منطق اختيار الكود (يمنع التكرار لنفس المستخدم) ---
+function getUniqueCodeForPrize(prizeText) {
+    let cleanDiscount = prizeText.replace(" OFF", ""); 
+    
+    // 1. جلب الأكواد المناسبة للخصم
+    let eligibleCodes = discountCodes.filter(item => item.discount === cleanDiscount);
+    
+    if (eligibleCodes.length === 0) return null;
+
+    // 2. جلب الأكواد اللي المستخدم ده شافها قبل كده
+    let usedCodes = JSON.parse(localStorage.getItem(STORAGE_KEY_CODES) || "[]");
+
+    // 3. فلترة الأكواد المتاحة (اللي مش موجودة في usedCodes)
+    let availableCodes = eligibleCodes.filter(item => !usedCodes.includes(item.code));
+
+    // لو كل الأكواد المستخدم شافها، نرجع أي واحد عشوائي (أو نعطيه كود عام)
+    if (availableCodes.length === 0) {
+        availableCodes = eligibleCodes; 
+    }
+
+    // 4. اختيار كود عشوائي
+    let randomCode = availableCodes[Math.floor(Math.random() * availableCodes.length)].code;
+
+    // 5. حفظ الكود الجديد في سجل المستخدم
+    usedCodes.push(randomCode);
+    localStorage.setItem(STORAGE_KEY_CODES, JSON.stringify(usedCodes));
+
+    return randomCode;
+}
+
+// --- 8. عرض النتيجة والنسخ ---
+function showPopup(prize) {
+    modalOverlay.style.display = 'flex';
+    modalContent.className = 'modal-box'; 
+    setTimeout(() => { modalContent.classList.add('show'); }, 10);
+
+    if (prize.type === 'win') {
+        modalContent.classList.add('win');
+        modalIcon.innerText = "🎉";
+        modalTitle.innerText = "مبروك يا وحش!";
+        
+        let code = getUniqueCodeForPrize(prize.text);
+        
+        if (code) {
+            modalMsg.innerHTML = `كسبت خصم <b>${prize.text}</b>`;
+            couponArea.style.display = "block";
+            finalCodeDisplay.innerText = code;
+        } else {
+            modalMsg.innerHTML = `كسبت: <b>${prize.text}</b><br>تواصل معنا لاستلام هديتك!`;
+            couponArea.style.display = "none";
+        }
+
+    } else if (prize.type === 'retry') {
+        modalContent.classList.add('win'); // لون مبهج
+        modalIcon.innerText = "🔄";
+        modalTitle.innerText = "لف تاني!";
+        modalMsg.innerHTML = "جاتلك فرصة تانية.. جرب حظك دلوقتي!";
+        couponArea.style.display = "none";
+        
+    } else {
+        modalContent.classList.add('lose');
+        modalIcon.innerText = "😢";
+        modalTitle.innerText = "حظ أوفر";
+        modalMsg.innerHTML = "للأسف مكسبتش المرة دي.<br>تقدر تجرب تاني بعد 48 ساعة.";
+        couponArea.style.display = "none";
+    }
+}
+
+function copyCode() {
+    const code = finalCodeDisplay.innerText;
+    navigator.clipboard.writeText(code).then(() => {
+        alert("تم نسخ الكود: " + code);
+    });
+}
+
+function closeModal() {
+    modalOverlay.style.display = 'none';
+}
+
+drawWheel();
+checkAndLock();
+
+</script>
+</body>
+</html>
